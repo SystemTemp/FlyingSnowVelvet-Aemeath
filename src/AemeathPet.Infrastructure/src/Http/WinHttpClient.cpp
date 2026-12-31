@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
@@ -215,10 +216,32 @@ bool PrepareRequest(
         return false;
     }
 
+    // Honor HTTP_PROXY / HTTPS_PROXY environment variables (set by VPN clients or dev shells)
+    // when present; otherwise fall back to Windows automatic proxy detection.
+    const char* envProxy = parts.secure ? std::getenv("HTTPS_PROXY") : std::getenv("HTTP_PROXY");
+    if (envProxy == nullptr || *envProxy == '\0') {
+        envProxy = std::getenv("http_proxy");
+    }
+    if (envProxy == nullptr || *envProxy == '\0') envProxy = std::getenv("https_proxy");
+    DWORD accessType = WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY;
+    std::wstring proxyName;
+    const std::wstring* proxyPtr = WINHTTP_NO_PROXY_NAME;
+    if (envProxy != nullptr && *envProxy != '\0') {
+        std::wstring p = Utf8ToWide(envProxy);
+        // Strip scheme (WinHttpOpen expects host:port in proxy name without protocol).
+        const auto schemePos = p.find(L"://");
+        if (schemePos != std::wstring::npos) p = p.substr(schemePos + 3);
+        while (!p.empty() && p.back() == '/') p.pop_back();
+        if (!p.empty()) {
+            proxyName = p;
+            accessType = WINHTTP_ACCESS_TYPE_NAMED_PROXY;
+            proxyPtr = &proxyName;
+        }
+    }
     session->Reset(::WinHttpOpen(
         Utf8ToWide(userAgent).c_str(),
-        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-        WINHTTP_NO_PROXY_NAME,
+        accessType,
+        proxyPtr == WINHTTP_NO_PROXY_NAME ? WINHTTP_NO_PROXY_NAME : proxyName.c_str(),
         WINHTTP_NO_PROXY_BYPASS,
         0));
     if (!session->Valid()) {
@@ -263,6 +286,8 @@ bool PrepareRequest(
 
     const void* body = request.body.empty() ? nullptr : request.body.data();
     const DWORD bodySize = static_cast<DWORD>(request.body.size());
+    const DWORD redirectPolicy = WINHTTP_OPTION_REDIRECT_POLICY_ALWAYS;
+    ::WinHttpSetOption(handle->Get(), WINHTTP_OPTION_REDIRECT_POLICY, const_cast<PDWORD>(&redirectPolicy), sizeof(redirectPolicy));
     if (::WinHttpSendRequest(
             handle->Get(),
             WINHTTP_NO_ADDITIONAL_HEADERS,

@@ -182,7 +182,14 @@ std::string ForumApiClient::WithQuery(
         path += separator;
         path += key;
         path += '=';
-        path += value;
+        for (unsigned char uc : value) {
+            if ((uc >= 'A' && uc <= 'Z') || (uc >= 'a' && uc <= 'z') || (uc >= '0' && uc <= '9') || uc == '-' || uc == '_' || uc == '.' || uc == '~') {
+                path.push_back(static_cast<char>(uc));
+            } else {
+                const char hex[] = "0123456789ABCDEF";
+                path.push_back('%'); path.push_back(hex[(uc >> 4) & 0xF]); path.push_back(hex[uc & 0xF]);
+            }
+        }
         separator = '&';
     }
     return path;

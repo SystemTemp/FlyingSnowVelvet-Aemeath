@@ -41,6 +41,14 @@ add_library(AemeathPet.Core STATIC
     src/AemeathPet.Core/src/Pet/PetBehaviorStateMachine.cpp
     src/AemeathPet.Core/src/Pet/AnimationPlayer.cpp
     src/AemeathPet.Core/src/Pet/PetDirector.cpp
+    src/AemeathPet.Core/src/Pet/ActionCatalog.cpp
+    src/AemeathPet.Core/src/Pet/ActionStateMachine.cpp
+    src/AemeathPet.Core/src/Pet/MovementAndWander.cpp
+    src/AemeathPet.Core/src/Physics/PhysicsWorld.cpp
+    src/AemeathPet.Core/src/Game/LahaiTetris.cpp
+    src/AemeathPet.Core/src/Chat/RuleReply.cpp
+    src/AemeathPet.Core/src/Chat/MemoryStore.cpp
+    src/AemeathPet.Core/src/Chat/ToolProtocol.cpp
     src/AemeathPet.Core/src/Logging/Logger.cpp
     src/AemeathPet.Core/src/Platform/UserPaths.cpp
 )
@@ -65,9 +73,12 @@ add_library(AemeathPet.Infrastructure STATIC
     src/AemeathPet.Infrastructure/src/Chat/OpenAICompatibleChatService.cpp
     src/AemeathPet.Infrastructure/src/Chat/StreamingChatSession.cpp
     src/AemeathPet.Infrastructure/src/Chat/ChatProviderRegistry.cpp
+    src/AemeathPet.Infrastructure/src/Chat/WelfareLane.cpp
     src/AemeathPet.Infrastructure/src/Forum/ForumApiClient.cpp
     src/AemeathPet.Infrastructure/src/Pet/PetAssetLoader.cpp
     src/AemeathPet.Infrastructure/src/Media/NullMediaServices.cpp
+    src/AemeathPet.Infrastructure/src/Media/MusicService.cpp
+    src/AemeathPet.Infrastructure/src/Media/SpeechAndSound.cpp
 )
 target_include_directories(AemeathPet.Infrastructure PUBLIC src/AemeathPet.Infrastructure/include)
 target_link_libraries(AemeathPet.Infrastructure
@@ -75,19 +86,53 @@ target_link_libraries(AemeathPet.Infrastructure
 )
 if(WIN32)
     target_link_libraries(AemeathPet.Infrastructure PRIVATE
-        winhttp winmm ole32 oleaut32 uuid shlwapi version
+        winhttp winmm ole32 oleaut32 uuid shlwapi version sapi
     )
 endif()
+
+
+# ---------------------------------------------------------------------------
+# DirectX 11 / Direct2D 原生后端（移植自原版 native/dx_backend，ABI v10 多窗口扩展）
+# ---------------------------------------------------------------------------
+add_library(flying_snow_dx SHARED
+    native/dx_backend/src/flying_snow_dx.cpp
+)
+target_include_directories(flying_snow_dx PUBLIC native/dx_backend/include)
+target_compile_definitions(flying_snow_dx PRIVATE FSDX_BUILD_DLL WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_options(flying_snow_dx PRIVATE /utf-8 /permissive- /W3 /wd4244 /wd4267 /wd4458)
+target_link_libraries(flying_snow_dx PRIVATE d3d11 d2d1 dwrite dxgi dcomp imm32 shell32)
+
+add_library(AemeathPet.Dx STATIC
+    src/AemeathPet.Dx/src/DrawCanvas.cpp
+    src/AemeathPet.Dx/src/ImageCodec.cpp
+    src/AemeathPet.Dx/src/DxEngine.cpp
+    src/AemeathPet.Dx/src/ScreenCapture.cpp
+)
+target_include_directories(AemeathPet.Dx PUBLIC src/AemeathPet.Dx/include native/dx_backend/include)
+target_link_libraries(AemeathPet.Dx PUBLIC AemeathPet.Core AemeathPet.Infrastructure aemeath_build_flags
+    PRIVATE flying_snow_dx d3d11 d2d1 dwrite dxgi dcomp windowscodecs ole32)
 
 # ---------------------------------------------------------------------------
 # 应用编排层
 # ---------------------------------------------------------------------------
 add_library(AemeathPet.Application STATIC
     src/AemeathPet.Application/src/AppController.cpp
+    src/AemeathPet.Application/src/PetChatAgent.cpp
+    src/AemeathPet.Application/src/DesktopApp.cpp
+    src/AemeathPet.Application/src/SystemIntegration.cpp
+    src/AemeathPet.Application/src/ParticleSystem.cpp
+    src/AemeathPet.Application/src/WorldObjectManager.cpp
+    src/AemeathPet.Application/src/DxUi.cpp
+    src/AemeathPet.Application/src/TetrisWindow.cpp
+    src/AemeathPet.Application/src/BubbleWindow.cpp
+    src/AemeathPet.Application/src/ControlPanelWindow.cpp
+    src/AemeathPet.Application/src/PetStage.cpp
+    src/AemeathPet.Application/src/NativeTray.cpp
 )
 target_include_directories(AemeathPet.Application PUBLIC src/AemeathPet.Application/include)
 target_link_libraries(AemeathPet.Application
-    PUBLIC AemeathPet.Core AemeathPet.Services AemeathPet.Infrastructure aemeath_build_flags
+    PUBLIC AemeathPet.Core AemeathPet.Services AemeathPet.Infrastructure AemeathPet.Dx flying_snow_dx aemeath_build_flags
+    PRIVATE dbghelp bcrypt advapi32 shell32
 )
 
 # ---------------------------------------------------------------------------
@@ -96,23 +141,20 @@ target_link_libraries(AemeathPet.Application
 if(WIN32)
     add_executable(AemeathPet.Host WIN32
         src/AemeathPet.Host/main.cpp
-        src/AemeathPet.Host/PetHostWindow.cpp
-        src/AemeathPet.Host/PetRenderer.cpp
-        src/AemeathPet.Host/TrayIcon.cpp
-        src/AemeathPet.Host/SettingsDialog.cpp
-        src/AemeathPet.Host/ChatDialog.cpp
+        src/AemeathPet.Host/HostResources.rc
     )
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/AemeathPet.Host/HostResources.rc")
-        target_sources(AemeathPet.Host PRIVATE src/AemeathPet.Host/HostResources.rc)
-    endif()
     target_include_directories(AemeathPet.Host PRIVATE src/AemeathPet.Host)
     target_link_libraries(AemeathPet.Host PRIVATE
         AemeathPet.Core AemeathPet.Services AemeathPet.Infrastructure AemeathPet.Application
+        AemeathPet.Dx flying_snow_dx
         aemeath_build_flags
-        d2d1 dwrite windowscodecs comctl32 shell32 user32 gdi32 ole32 uuid shlwapi
+        d2d1 d3d11 dwrite dxgi dcomp windowscodecs comctl32 shell32 user32 gdi32 ole32 uuid shlwapi winmm
     )
-    set_target_properties(AemeathPet.Host PROPERTIES
-        OUTPUT_NAME "AemeathPet"
+    set_target_properties(AemeathPet.Host PROPERTIES OUTPUT_NAME "AemeathPet")
+    # Ensure flying_snow_dx.dll sits beside AemeathPet.exe
+    add_custom_command(TARGET AemeathPet.Host POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            $<TARGET_FILE:flying_snow_dx> $<TARGET_FILE_DIR:AemeathPet.Host>
     )
 endif()
 
@@ -128,11 +170,28 @@ add_executable(AemeathPet.Tests
     src/AemeathPet.Tests/AnimationTests.cpp
     src/AemeathPet.Tests/ChatTests.cpp
     src/AemeathPet.Tests/ForumTests.cpp
+    src/AemeathPet.Tests/DxSmokeTests.cpp
+    src/AemeathPet.Tests/PetActionPhysicsTests.cpp
+    src/AemeathPet.Tests/ExtendedModuleTests.cpp
 )
+
 target_link_libraries(AemeathPet.Tests PRIVATE
     AemeathPet.Core AemeathPet.Services AemeathPet.Infrastructure AemeathPet.Application
-    aemeath_build_flags
+    AemeathPet.Dx flying_snow_dx
+    aemeath_build_flags windowscodecs ole32
 )
+target_compile_definitions(AemeathPet.Tests PRIVATE
+    AEM_TEST_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+)
+
+if(WIN32)
+    add_custom_command(TARGET AemeathPet.Host POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/assets" "$<TARGET_FILE_DIR:AemeathPet.Host>/assets"
+    )
+endif()
 
 enable_testing()
 add_test(NAME AemeathPet.Tests COMMAND AemeathPet.Tests)
+
+

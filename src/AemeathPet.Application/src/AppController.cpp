@@ -3,7 +3,6 @@
 #include "Aemeath/Core/Logging/Logger.h"
 
 namespace Aemeath::Application {
-
 AppController::AppController(
     std::shared_ptr<Aemeath::Services::ISettingsStore> store,
     std::shared_ptr<Aemeath::Services::IChatService> chat,
