@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.25)
 project(AemeathPet LANGUAGES CXX)
 
+if(MSVC)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -94,13 +98,13 @@ endif()
 # ---------------------------------------------------------------------------
 # DirectX 11 / Direct2D 原生后端（移植自原版 native/dx_backend，ABI v10 多窗口扩展）
 # ---------------------------------------------------------------------------
-add_library(flying_snow_dx SHARED
+add_library(flying_snow_dx STATIC
     native/dx_backend/src/flying_snow_dx.cpp
 )
 target_include_directories(flying_snow_dx PUBLIC native/dx_backend/include)
-target_compile_definitions(flying_snow_dx PRIVATE FSDX_BUILD_DLL WIN32_LEAN_AND_MEAN NOMINMAX)
+target_compile_definitions(flying_snow_dx PUBLIC FSDX_STATIC PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
 target_compile_options(flying_snow_dx PRIVATE /utf-8 /permissive- /W3 /wd4244 /wd4267 /wd4458)
-target_link_libraries(flying_snow_dx PRIVATE d3d11 d2d1 dwrite dxgi dcomp imm32 shell32)
+target_link_libraries(flying_snow_dx PUBLIC d3d11 d2d1 dwrite dxgi dcomp imm32 shell32)
 
 add_library(AemeathPet.Dx STATIC
     src/AemeathPet.Dx/src/DrawCanvas.cpp
@@ -110,7 +114,7 @@ add_library(AemeathPet.Dx STATIC
 )
 target_include_directories(AemeathPet.Dx PUBLIC src/AemeathPet.Dx/include native/dx_backend/include)
 target_link_libraries(AemeathPet.Dx PUBLIC AemeathPet.Core AemeathPet.Infrastructure aemeath_build_flags
-    PRIVATE flying_snow_dx d3d11 d2d1 dwrite dxgi dcomp windowscodecs ole32)
+    PUBLIC flying_snow_dx d3d11 d2d1 dwrite dxgi dcomp windowscodecs ole32)
 
 # ---------------------------------------------------------------------------
 # 应用编排层
@@ -151,11 +155,7 @@ if(WIN32)
         d2d1 d3d11 dwrite dxgi dcomp windowscodecs comctl32 shell32 user32 gdi32 ole32 uuid shlwapi winmm
     )
     set_target_properties(AemeathPet.Host PROPERTIES OUTPUT_NAME "AemeathPet")
-    # Ensure flying_snow_dx.dll sits beside AemeathPet.exe
-    add_custom_command(TARGET AemeathPet.Host POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            $<TARGET_FILE:flying_snow_dx> $<TARGET_FILE_DIR:AemeathPet.Host>
-    )
+
 endif()
 
 # ---------------------------------------------------------------------------

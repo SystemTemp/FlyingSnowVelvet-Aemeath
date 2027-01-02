@@ -4,7 +4,9 @@
 #include <stdint.h>
 
 #if defined(_WIN32)
-#if defined(FSDX_BUILD_DLL)
+#if defined(FSDX_STATIC)
+#define FSDX_API
+#elif defined(FSDX_BUILD_DLL)
 #define FSDX_API __declspec(dllexport)
 #else
 #define FSDX_API __declspec(dllimport)
